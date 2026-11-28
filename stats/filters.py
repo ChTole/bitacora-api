@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from rest_framework import serializers
 
-GROUP_BY_FIELDS = ("furniture_id", "mobile", "app_version")
+GROUP_BY_FIELDS = ("furniture_id", "device", "mobile", "app_version")
+DEVICES = ("desktop", "mobile", "xr")
 
 
 class BoundField(serializers.Field):
@@ -40,6 +41,8 @@ class BoundField(serializers.Field):
 
 class FiltersSerializer(serializers.Serializer):
     furniture_id = serializers.CharField(required=False, max_length=64)
+    device = serializers.ChoiceField(required=False, choices=DEVICES)
+    # Compatibilidad: true equivale a device=mobile y false a device=desktop (ver ADR 006)
     mobile = serializers.BooleanField(required=False, default=None, allow_null=True)
     app_version = serializers.CharField(required=False, max_length=32)
     # "from" es palabra reservada en Python: se declara en __init__
@@ -56,6 +59,7 @@ class FiltersSerializer(serializers.Serializer):
 @dataclass
 class Filters:
     furniture_id: str = None
+    device: str = None
     mobile: bool = None
     app_version: str = None
     from_: tuple = None   # (texto, datetime)
@@ -66,19 +70,31 @@ class Filters:
         """Los filtros aplicados, para incluirlos en la respuesta."""
         return {
             "furniture_id": self.furniture_id,
+            "device": self.device,
             "mobile": self.mobile,
             "app_version": self.app_version,
             "from": self.from_[0] if self.from_ else None,
             "to": self.to[0] if self.to else None,
         }
 
+    def effective_device(self):
+        """device, o el equivalente de mobile si no se pidió device."""
+        if self.device is not None:
+            return self.device
+        if self.mobile is not None:
+            return "mobile" if self.mobile else "desktop"
+        return None
+
     def match(self, simulation_id):
         """Condición $match de MongoDB para estas sesiones."""
         query = {"simulation_id": simulation_id}
-        for field in ("furniture_id", "mobile", "app_version"):
+        for field in ("furniture_id", "app_version"):
             value = getattr(self, field)
             if value is not None:
                 query[f"context.{field}"] = value
+        device = self.effective_device()
+        if device is not None:
+            query["context.device"] = device
         started = {}
         if self.from_:
             started["$gte"] = self.from_[1]

@@ -18,7 +18,7 @@ class EarlyContextTests(ContractTestCase):
     def test_active_session_gets_context(self):
         self.send(self.session_id, [event(1, "assembly_started", STARTED)])
         self.assertEqual(self.context(), {"furniture_id": "stool", "app_version": "1.1.1",
-                                          "mobile": True, "joints_total": 8})
+                                          "device": "mobile", "mobile": True, "joints_total": 8})
 
     def test_batch_without_start_keeps_empty_context(self):
         self.send(self.session_id, [event(1)])

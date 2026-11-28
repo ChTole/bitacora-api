@@ -326,7 +326,7 @@ class AssemblyWorkshopSummaryTests(ContractTestCase):
 
         document = store.sessions_collection().find_one({"session_id": session_id})
         self.assertEqual(document["context"]["furniture_id"], "living_room_table")
-        self.assertEqual(document["summary_version"], 1)
+        self.assertEqual(document["summary_version"], 2)
         self.assertEqual(document["summary"]["source"], "client")
         self.assertTrue(document["summary"]["correct"])
         self.assertTrue(document["summary"]["consistent"])

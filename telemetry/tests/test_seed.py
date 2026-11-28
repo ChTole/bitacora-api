@@ -23,7 +23,8 @@ class SeedSessionsTests(ContractTestCase):
         self.assertTrue(closed)
         for session in closed:
             self.assertIn(session["context"]["furniture_id"], {"living_room_table", "stool", "chair"})
-            self.assertEqual(session["summary_version"], 1)
+            self.assertEqual(session["summary_version"], 2)
+            self.assertIn(session["context"]["device"], {"desktop", "mobile", "xr"})
             self.assertEqual(session["event_count"], len(session["events"]))
         # Hay sesiones correctas, con errores y sin comprobar
         outcomes = {(s["summary"]["outcome"], s["summary"]["correct"]) for s in closed}

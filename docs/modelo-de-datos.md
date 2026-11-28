@@ -54,16 +54,16 @@ Una sesión, con sus eventos y su resumen.
   "last_activity_at": ISODate("2026-11-23T15:12:40.000Z"),
   "event_count": 42,
   "discarded_count": 0,
-  "context": { "furniture_id": "taburete" },
+  "context": { "furniture_id": "stool", "app_version": "1.2.0", "device": "xr", "mobile": false, "joints_total": 4 },
   "summary": { "...": "..." },
-  "summary_version": 1,
+  "summary_version": 2,
   "events": [
     {
       "sequence": 1,
       "timestamp": ISODate("2026-11-23T15:05:12.345Z"),
       "received_at": ISODate("2026-11-23T15:05:14.020Z"),
       "type": "assembly_started",
-      "data": { "furniture_id": "taburete" }
+      "data": { "furniture_id": "stool", "app_version": "1.2.0", "pieces": 5, "joints": 4, "device": "xr", "mobile": false }
     }
   ]
 }
@@ -94,10 +94,19 @@ Las fechas se guardan como `Date` de BSON, no como texto, para poder ordenarlas,
 
 El núcleo del servidor es igual para todas las simulaciones. Cada simulación puede tener un analizador que define:
 
-- **`context`:** qué datos de los eventos se copian a la sesión. En el Taller, `furniture_id`, que llega en `assembly_started`.
-- **`summary`:** cómo se calculan las métricas a partir de los eventos. El cálculo del Taller se va a documentar en `docs/metricas.md`.
+- **`context`:** qué datos de los eventos se copian a la sesión. En el Taller, el mueble, la versión, el dispositivo y el total de uniones, que llegan en `assembly_started`.
+- **`summary`:** cómo se calculan las métricas a partir de los eventos. El cálculo del Taller está en [metricas.md](metricas.md).
 
 Si una simulación no tiene analizador, sus sesiones se guardan igual, con `context` vacío y `summary` en `null`.
+
+### Evolución de los documentos
+
+Las simulaciones cambian, y sus eventos también: en la misma colección conviven sesiones con distintas versiones de los eventos. Por ejemplo, las sesiones del Taller anteriores al visor traen `mobile` y las nuevas traen `device` (ver [006](decisiones/006-evolucion-de-los-eventos.md)). Las reglas son:
+
+1. **Los eventos no se modifican.** Quedan como los envió la simulación.
+2. **El analizador lee todas las versiones** y produce el mismo `context` y `summary` para cualquiera de ellas. Por ejemplo, deduce `device` de `mobile` cuando el evento no lo trae.
+3. **Los campos derivados se completan con una migración** cuando un filtro nuevo los necesita en todas las sesiones. La migración `0003` recalcula con el analizador, desde los eventos, el `context` de las sesiones del Taller que no tienen `context.device`. Solo modifica `context`, y se puede ejecutar más de una vez sin efecto.
+4. **Un cambio en el cálculo del resumen sube `summary_version`.** Las sesiones anteriores conservan su versión. Se recalculan solo si su resumen cambiaría con el cálculo nuevo.
 
 ### Índices
 

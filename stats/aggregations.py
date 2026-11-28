@@ -15,6 +15,8 @@ CLOSED = {"$ne": ["$status", "active"]}
 CHECKED = {"$and": [CLOSED, {"$eq": ["$summary.outcome", "checked"]}]}
 CORRECT = {"$and": [CHECKED, {"$eq": ["$summary.correct", True]}]}
 USED_HELP = {"$gt": ["$summary.help_requests", 0]}
+# Las sesiones de summary_version 1 no tienen resets: no tuvieron reinicios
+RESET = {"$gt": [{"$ifNull": ["$summary.resets", 0]}, 0]}
 
 
 def _count(condition):
@@ -46,6 +48,9 @@ def summarize(match, group_field=None):
         "help_used": _count(_and(CLOSED, USED_HELP)),
         "checked_with_help": _count(_and(CHECKED, USED_HELP)),
         "correct_with_help": _count(_and(CORRECT, USED_HELP)),
+        "reset_used": _count(_and(CLOSED, RESET)),
+        "checked_with_reset": _count(_and(CHECKED, RESET)),
+        "correct_with_reset": _count(_and(CORRECT, RESET)),
         "inconsistent": _count(_and(CLOSED, {"$eq": ["$summary.consistent", False]})),
         "durations": _values(CORRECT, "duration_seconds"),
         "failed_attempts": _values(CHECKED, "failed_attempts"),
@@ -68,6 +73,7 @@ def _block(row):
     closed, checked, correct = get("closed"), get("checked"), get("correct")
     checked_with_help = get("checked_with_help")
     checked_without_help = checked - checked_with_help
+    checked_with_reset = get("checked_with_reset")
 
     return {
         "sessions": {
@@ -92,6 +98,12 @@ def _block(row):
                 "median_seconds": _quartiles(row.get("help_seconds", []))["median"],
                 "correct_rate_with_help": _rate(get("correct_with_help"), checked_with_help),
                 "correct_rate_without_help": _rate(correct - get("correct_with_help"), checked_without_help),
+            },
+            "resets": {
+                "usage_rate": _rate(get("reset_used"), closed),
+                "correct_rate_with_reset": _rate(get("correct_with_reset"), checked_with_reset),
+                "correct_rate_without_reset": _rate(correct - get("correct_with_reset"),
+                                                    checked - checked_with_reset),
             },
             "inconsistent_sessions": get("inconsistent"),
         },

@@ -19,13 +19,23 @@ services:
     command: python manage.py runserver 0.0.0.0:8000
     env_file: .env
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8000:8000"   # solo esta computadora; el visor llega por el túnel
     volumes:
       - .:/app                    # el código se edita en el repo y se refleja en el contenedor
     depends_on:
       mongodb:
         condition: service_healthy
 
+  # Túnel HTTPS para probar desde el visor: el build de Android no permite HTTP.
+  # Da una dirección pública y temporal (https://….trycloudflare.com), distinta en cada inicio.
+  # Uso: dc --profile tunnel up   ·   dirección: dc logs tunnel
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://api:8000
+    profiles: ["tunnel"]
+    depends_on:
+      - api
+      
 volumes:
   db:
   configdb:

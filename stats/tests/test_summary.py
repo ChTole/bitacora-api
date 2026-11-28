@@ -21,8 +21,10 @@ DAY = datetime(2026, 11, 20, 15, 0, tzinfo=timezone.utc)
 
 
 def summary(outcome="checked", correct=True, duration=100.0, failed=0, reasons=None,
-            help_requests=0, help_seconds=0.0, consistent=True):
+            help_requests=0, help_seconds=0.0, consistent=True, resets=None):
+    fields = {} if resets is None else {"resets": resets}   # None: sesión de summary_version 1
     return {
+        **fields,
         "source": "client" if outcome != "none" else "events",
         "outcome": outcome,
         "completed": correct,
@@ -48,7 +50,7 @@ class StatsTestCase(SimpleTestCase):
         store.sessions_collection().delete_many({})
         Simulation.objects.all().delete()
 
-    def add(self, status="completed", furniture="living_room_table", mobile=False, started_at=DAY,
+    def add(self, status="completed", furniture="living_room_table", mobile=False, device=None, started_at=DAY,
             last_activity_at=None, events=None, participant=None, **summary_fields):
         closed = status != "active"
         document = valid_session(
@@ -59,7 +61,9 @@ class StatsTestCase(SimpleTestCase):
             last_activity_at=last_activity_at or started_at,
             finished_at=started_at + timedelta(minutes=5) if closed else None,
             closed_by="client" if closed else None,
-            context={"furniture_id": furniture, "app_version": "1.1.1", "mobile": mobile},
+            context={"furniture_id": furniture, "app_version": "1.1.1",
+                     "device": device or ("mobile" if mobile else "desktop"),
+                     "mobile": (device or ("mobile" if mobile else "desktop")) == "mobile"},
             summary=summary(**summary_fields) if closed else None,
             summary_version=1 if closed else None,
             participant=participant,
@@ -155,6 +159,17 @@ class SummaryTests(StatsTestCase):
             "correct_rate_without_help": 1.0,
         })
 
+    def test_resets(self):
+        self.add(correct=True, resets=2)
+        self.add(correct=False, resets=1)
+        self.add(correct=True, resets=0)
+        self.add(correct=True)          # summary_version 1: sin el campo, cuenta como sin reinicio
+        self.assertEqual(self.get()["metrics"]["resets"], {
+            "usage_rate": 0.5,
+            "correct_rate_with_reset": 0.5,
+            "correct_rate_without_reset": 1.0,
+        })
+
     def test_inconsistent_sessions(self):
         self.add(consistent=False)
         self.add()
@@ -179,6 +194,7 @@ class FilterTests(StatsTestCase):
         self.add(furniture="living_room_table", mobile=False, started_at=DAY)
         self.add(furniture="stool", mobile=True, started_at=DAY + timedelta(days=2))
         self.add(furniture="stool", mobile=False, started_at=DAY + timedelta(days=4))
+        self.add(furniture="chair", device="xr", started_at=DAY + timedelta(days=5))
 
     def total(self, **params):
         return self.get(**params)["sessions"]["total"]
@@ -186,22 +202,32 @@ class FilterTests(StatsTestCase):
     def test_furniture(self):
         self.assertEqual(self.total(furniture_id="stool"), 2)
 
-    def test_mobile(self):
+    def test_device(self):
+        self.assertEqual(self.total(device="desktop"), 2)
+        self.assertEqual(self.total(device="mobile"), 1)
+        self.assertEqual(self.total(device="xr"), 1)
+        self.assertEqual(self.total(), 4)
+
+    def test_mobile_is_kept_for_compatibility(self):
+        # El tablero publicado filtra con mobile: en "Escritorio" no se mezcla el visor (ADR 006)
         self.assertEqual(self.total(mobile="true"), 1)
         self.assertEqual(self.total(mobile="false"), 2)
 
+    def test_device_prevails_over_mobile(self):
+        self.assertEqual(self.total(device="xr", mobile="true"), 1)
+
     def test_dates_are_inclusive(self):
         self.assertEqual(self.total(**{"from": "2026-11-22", "to": "2026-11-22"}), 1)
-        self.assertEqual(self.total(**{"from": "2026-11-21"}), 2)
+        self.assertEqual(self.total(**{"from": "2026-11-21"}), 3)
         self.assertEqual(self.total(to="2026-11-20"), 1)
 
     def test_echoes_filters(self):
         filters = self.get(furniture_id="stool", mobile="true", **{"from": "2026-11-21"})["filters"]
-        self.assertEqual(filters, {"furniture_id": "stool", "mobile": True, "app_version": None,
+        self.assertEqual(filters, {"furniture_id": "stool", "device": None, "mobile": True, "app_version": None,
                                    "from": "2026-11-21", "to": None})
 
     def test_invalid_filters(self):
-        for params in ({"mobile": "quizás"}, {"from": "ayer"}, {"group_by": "color"}):
+        for params in ({"mobile": "quizás"}, {"device": "tv"}, {"from": "ayer"}, {"group_by": "color"}):
             with self.subTest(params):
                 response = self.client.get(BASE + "/summary", params)
                 self.assertEqual(response.status_code, 400)
@@ -210,9 +236,14 @@ class FilterTests(StatsTestCase):
     def test_group_by_furniture(self):
         groups = self.get(group_by="furniture_id")["groups"]
         self.assertEqual([(g["key"], g["sessions"]["total"]) for g in groups],
-                         [("stool", 2), ("living_room_table", 1)])
+                         [("stool", 2), ("chair", 1), ("living_room_table", 1)])
         self.assertIn("metrics", groups[0])
 
     def test_group_by_mobile(self):
         groups = self.get(group_by="mobile")["groups"]
-        self.assertEqual([(g["key"], g["sessions"]["total"]) for g in groups], [(False, 2), (True, 1)])
+        self.assertEqual([(g["key"], g["sessions"]["total"]) for g in groups], [(False, 3), (True, 1)])
+
+    def test_group_by_device(self):
+        groups = self.get(group_by="device")["groups"]
+        self.assertEqual([(g["key"], g["sessions"]["total"]) for g in groups],
+                         [("desktop", 2), ("mobile", 1), ("xr", 1)])

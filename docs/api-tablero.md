@@ -2,7 +2,7 @@
 
 Endpoints de solo lectura que consume el tablero de métricas (ver [005](decisiones/005-tablero-separado.md)). Las métricas se calculan a partir del `summary` y el `context` de cada sesión, según [metricas.md](metricas.md).
 
-**Versión:** 1 (borrador)
+**Versión:** 1.1. Agrega el filtro y la agrupación por `device`, y las métricas de reinicio; los cambios son compatibles con la versión 1.
 
 ## Convenciones
 
@@ -32,7 +32,8 @@ Los endpoints de métricas aceptan estos parámetros, todos opcionales:
 | Parámetro | Ejemplo | Filtra por |
 |---|---|---|
 | `furniture_id` | `living_room_table` | Mueble (`context.furniture_id`) |
-| `mobile` | `true` | Escritorio o móvil (`context.mobile`) |
+| `device` | `xr` | Dispositivo: `desktop`, `mobile` o `xr` (`context.device`) |
+| `mobile` | `true` | Compatibilidad: `true` equivale a `device=mobile` y `false` a `device=desktop`. Si llegan los dos, prevalece `device` |
 | `app_version` | `1.1.1` | Versión de la simulación (`context.app_version`) |
 | `from` | `2026-11-01` | Sesiones iniciadas desde esa fecha, inclusive |
 | `to` | `2026-11-30` | Sesiones iniciadas hasta esa fecha, inclusive |
@@ -81,14 +82,14 @@ Las simulaciones activas, para la página principal del tablero.
 GET /stats/v1/simulations/{simulation_id}/summary
 ```
 
-Además de los filtros, acepta `group_by`, con `furniture_id`, `mobile` o `app_version`. Con `group_by`, la respuesta agrega las mismas métricas para cada valor.
+Además de los filtros, acepta `group_by`, con `furniture_id`, `device`, `mobile` o `app_version`. `group_by=mobile` se mantiene por compatibilidad: `context.mobile` es `true` solo en móvil, así que el visor queda en `false`. Con `group_by`, la respuesta agrega las mismas métricas para cada valor.
 
 **Respuesta `200`**
 
 ```json
 {
   "simulation_id": "taller-ensamblado",
-  "filters": { "furniture_id": null, "mobile": null, "app_version": null, "from": null, "to": null },
+  "filters": { "furniture_id": null, "device": null, "mobile": null, "app_version": null, "from": null, "to": null },
   "generated_at": "2026-11-24T14:00:00.000Z",
   "sessions": {
     "total": 124, "active": 2, "completed": 95, "abandoned": 27,
@@ -105,6 +106,11 @@ Además de los filtros, acepta `group_by`, con `furniture_id`, `mobile` o `app_v
       "median_seconds": 3.1,
       "correct_rate_with_help": 0.76,
       "correct_rate_without_help": 0.89
+    },
+    "resets": {
+      "usage_rate": 0.12,
+      "correct_rate_with_reset": 0.7,
+      "correct_rate_without_reset": 0.83
     },
     "inconsistent_sessions": 1
   },
@@ -139,6 +145,8 @@ Además de los filtros, acepta `group_by`, con `furniture_id`, `mobile` o `app_v
 | `help.usage_rate` | Sesiones con `help_requests` mayor que 0 | Cerradas |
 | `help.median_seconds` | Mediana de `help_seconds` | Que usaron la ayuda |
 | `help.correct_rate_with_help`, `..._without_help` | `correct_rate`, separado por uso de la ayuda | Con `outcome: checked` |
+| `resets.usage_rate` | Sesiones con `resets` mayor que 0 | Cerradas |
+| `resets.correct_rate_with_reset`, `..._without_reset` | `correct_rate`, separado por reinicio | Con `outcome: checked` |
 | `inconsistent_sessions` | Sesiones con `consistent: false` | Cerradas |
 
 Los tiempos usan la mediana y los cuartiles, no el promedio: una sesión que quedó abierta mucho tiempo distorsionaría el promedio. Cada bloque informa en `sessions` cuántas sesiones entraron en el cálculo, para que el tablero pueda advertir cuando son pocas.
@@ -219,7 +227,7 @@ Sesiones cerradas, la más reciente primero. Además de los filtros, acepta:
       "started_at": "2026-11-23T18:11:48.663Z",
       "finished_at": "2026-11-23T18:14:35.611Z",
       "event_count": 24,
-      "context": { "furniture_id": "living_room_table", "app_version": "1.1.1", "mobile": false, "joints_total": 4 },
+      "context": { "furniture_id": "living_room_table", "app_version": "1.1.1", "device": "desktop", "mobile": false, "joints_total": 4 },
       "summary": { "...": "el resumen completo de metricas.md" }
     }
   ],

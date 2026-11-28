@@ -53,6 +53,7 @@ Render                        ──► /healthz       Verificación sin clave
 | [003 · Eventos incrustados](docs/decisiones/003-eventos-incrustados.md) | Los eventos se guardan dentro de su sesión |
 | [004 · Hosting](docs/decisiones/004-hosting.md) | Render, MongoDB Atlas y Netlify, con costo cero |
 | [005 · Tablero separado](docs/decisiones/005-tablero-separado.md) | El tablero es un proyecto propio |
+| [006 · Evolución de los eventos](docs/decisiones/006-evolucion-de-los-eventos.md) | Dispositivo y reinicio, sin reescribir los eventos guardados |
 
 ## Puesta en marcha
 
@@ -86,6 +87,15 @@ docker compose -f docker-compose-dev.yml exec api python manage.py test telemetr
 docker compose -f docker-compose-dev.yml exec api python manage.py seed_sessions --count 150
 docker compose -f docker-compose-dev.yml exec api python manage.py seed_sessions --clear
 ```
+
+**Probar desde el visor.** El build de Android no permite HTTP, y en el visor `localhost` es el propio visor. El perfil `tunnel` levanta un túnel de Cloudflare con una dirección HTTPS pública y temporal:
+
+```bash
+docker compose -f docker-compose-dev.yml --profile tunnel up
+docker compose -f docker-compose-dev.yml logs tunnel   # muestra la dirección https://….trycloudflare.com
+```
+
+Esa dirección va en `BitacoraConfig_XR`, y cambia en cada inicio. `DJANGO_ALLOWED_HOSTS` tiene que incluir `.trycloudflare.com`. Mientras el túnel está levantado, la API de desarrollo es accesible desde internet: conviene cerrarlo al terminar.
 
 **Dependencias.** Para agregar una, sumarla a `requirements.txt` y reconstruir la imagen con `--build`.
 
