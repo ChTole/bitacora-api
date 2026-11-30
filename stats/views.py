@@ -1,6 +1,7 @@
 import re
 
-from bson import ObjectId
+import uuid
+
 from django.utils.cache import patch_cache_control
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -119,15 +120,16 @@ class FailuresView(StatsView):
         })
 
 
-# Campos de una sesión que muestra el tablero. Nunca participant ni session_id (ver api-tablero.md, Acceso).
-SESSION_FIELDS = {"alias": 1, "status": 1, "closed_by": 1, "started_at": 1, "finished_at": 1,
+# Campos de una sesión que muestra el tablero. Nunca participant ni el _id de MongoDB (ver api-tablero.md, Acceso).
+SESSION_FIELDS = {"_id": 0, "session_id": 1, "alias": 1, "status": 1, "closed_by": 1, "started_at": 1, "finished_at": 1,
                   "event_count": 1, "context": 1, "summary": 1}
 CLOSED = {"$ne": "active"}
 
 
 def session_item(document):
     return {
-        "id": str(document["_id"]),
+        # El identificador público es el session_id: el que conoce la simulación y usa para enlazar
+        "id": document["session_id"],
         "alias": document["alias"],
         "status": document["status"],
         "closed_by": document.get("closed_by"),
@@ -167,15 +169,21 @@ class SessionListView(StatsView):
         })
 
 
+def session_lookup(session_pk):
+    """El session_id, normalizado como lo genera la API: un UUID en minúsculas y con guiones."""
+    try:
+        return {"session_id": str(uuid.UUID(session_pk))}
+    except ValueError:
+        raise SessionNotFound()
+
+
 class SessionDetailView(StatsView):
     """GET /stats/v1/simulations/{simulation_id}/sessions/{id}"""
 
     def get(self, request, simulation_id, session_pk):
         simulation = self.get_simulation(simulation_id)
-        if not ObjectId.is_valid(session_pk):
-            raise SessionNotFound()
         document = store.sessions_collection().find_one(
-            {"_id": ObjectId(session_pk), "simulation_id": simulation.simulation_id, "status": CLOSED},
+            {**session_lookup(session_pk), "simulation_id": simulation.simulation_id, "status": CLOSED},
             {**SESSION_FIELDS, "events": 1},
         )
         if document is None:

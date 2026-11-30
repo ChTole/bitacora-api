@@ -19,7 +19,8 @@ Endpoints de solo lectura que consume el tablero de métricas (ver [005](decisio
 - **CORS** limitado al dominio del tablero.
 - **Límite de solicitudes por IP.** Si se supera, la respuesta es `429 rate_limited`.
 - **Datos personales.** El campo `participant` nunca se incluye en las respuestas, aunque la sesión sea identificada.
-- **Identificador público.** Las sesiones se identifican con un `id` propio del tablero, no con el `session_id` del contrato. Con el `session_id` y la clave de la simulación, que es pública, alguien podría enviar eventos a una sesión ajena. Además, los endpoints de sesiones solo muestran sesiones cerradas.
+- **Identificador público.** El `id` de una sesión es su `session_id` del contrato, el mismo que conoce la simulación. Así, la simulación puede enlazar a la página de la sesión que terminó. El `_id` de MongoDB es interno y nunca aparece en las respuestas.
+- **Por qué es seguro mostrar el `session_id`.** Con el `session_id` y la clave de la simulación, que es pública, se pueden enviar eventos a una sesión activa. Pero los endpoints de sesiones solo muestran sesiones cerradas, y una sesión cerrada no acepta eventos (`409 session_finished`) ni cambia al volver a cerrarla. Además, es un UUID aleatorio: no se puede deducir uno a partir de otro.
 
 ## Antes de cada consulta
 
@@ -220,7 +221,7 @@ Sesiones cerradas, la más reciente primero. Además de los filtros, acepta:
 {
   "sessions": [
     {
-      "id": "6742f1c0a1b2c3d4e5f60718",
+      "id": "3f2b8c1e-7a4d-4e9b-9c2a-5d6e7f8a9b0c",
       "alias": "Tero Alegre",
       "status": "completed",
       "closed_by": "client",
@@ -245,11 +246,13 @@ GET /stats/v1/simulations/{simulation_id}/sessions/{id}
 
 Los mismos campos que en la lista, más los eventos. Una sesión activa o inexistente responde `404 session_not_found`.
 
+`{id}` es el `session_id`, en minúsculas o mayúsculas.
+
 **Respuesta `200`**
 
 ```json
 {
-  "id": "6742f1c0a1b2c3d4e5f60718",
+  "id": "3f2b8c1e-7a4d-4e9b-9c2a-5d6e7f8a9b0c",
   "alias": "Tero Alegre",
   "...": "los campos de la lista",
   "events": [

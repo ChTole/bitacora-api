@@ -4,6 +4,16 @@ Todos los cambios relevantes de Bitácora API se registran en este archivo.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/). La versión del servidor es independiente de la de sus contratos: el de Bitácora (`/v1`, versión 1.1) y el del tablero (`/stats/v1`, versión 1.1).
 
+## [0.2.1] - 2026-11-30
+
+### Cambiado
+
+- El `id` de las sesiones en la API del tablero pasa a ser el `session_id`, el mismo que conoce la simulación. Así, la simulación puede enlazar a la página de la sesión que terminó. El tablero no necesita cambios.
+
+### Seguridad
+
+- El `_id` de MongoDB deja de aparecer en las respuestas. Los enlaces anteriores, que lo usaban, ya no funcionan.
+
 ## [0.2.0] - 2026-11-28
 
 Soporte para la versión del Taller para Meta Quest y para el reinicio del armado. Compatible con el tablero publicado (ver [006](docs/decisiones/006-evolucion-de-los-eventos.md)).
@@ -39,5 +49,6 @@ Primera versión en producción, en Render y MongoDB Atlas.
 - Límite de solicitudes por IP real del cliente, con respuesta `429 rate_limited`.
 - Despliegue con Docker: gunicorn, archivos estáticos del admin con WhiteNoise, migraciones al arrancar y `/healthz` para el health check.
 
+[0.2.1]: https://github.com/ChTole/bitacora-api/releases/tag/v0.2.1
 [0.2.0]: https://github.com/ChTole/bitacora-api/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ChTole/bitacora-api/releases/tag/v0.1.0

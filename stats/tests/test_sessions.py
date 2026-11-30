@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+import uuid
+
 from bson import ObjectId
 
 from telemetry.models import Simulation
@@ -85,14 +87,15 @@ class SessionListTests(StatsTestCase):
         newer = self.add(started_at=DAY + timedelta(hours=1))
         self.add(status="active", started_at=datetime.now(timezone.utc))
         body = self.get("/sessions")
-        self.assertEqual([s["id"] for s in body["sessions"]], [str(newer["_id"]), str(older["_id"])])
+        self.assertEqual([s["id"] for s in body["sessions"]], [newer["session_id"], older["session_id"]])
         self.assertIsNone(body["next"])
 
     def test_never_exposes_private_fields(self):
         self.add(participant={"type": "email", "value": "persona@ejemplo.com"})
         item = self.get("/sessions")["sessions"][0]
         self.assertNotIn("participant", item)
-        self.assertNotIn("session_id", item)
+        self.assertNotIn("session_id", item)   # va en id
+        self.assertNotIn("_id", item)
         self.assertNotIn("events", item)
         self.assertEqual(set(item), {"id", "alias", "status", "closed_by", "started_at", "finished_at",
                                      "event_count", "context", "summary"})
@@ -131,8 +134,8 @@ class SessionListTests(StatsTestCase):
 class SessionDetailTests(StatsTestCase):
     def test_detail_with_events(self):
         document = self.add(events=[started(), failure(2, "Table/Mortise_BR", "position")])
-        body = self.get(f"/sessions/{document['_id']}")
-        self.assertEqual(body["id"], str(document["_id"]))
+        body = self.get(f"/sessions/{document['session_id']}")
+        self.assertEqual(body["id"], document["session_id"])
         self.assertEqual([e["type"] for e in body["events"]], ["assembly_started", "joint_attempt_failed"])
         self.assertEqual(set(body["events"][0]), {"sequence", "timestamp", "type", "data"})
         self.assertTrue(body["events"][0]["timestamp"].endswith("Z"))
@@ -140,12 +143,28 @@ class SessionDetailTests(StatsTestCase):
 
     def test_active_session_is_not_found(self):
         document = self.add(status="active", started_at=datetime.now(timezone.utc))
-        response = self.client.get(BASE + f"/sessions/{document['_id']}")
+        response = self.client.get(BASE + f"/sessions/{document['session_id']}")
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], "session_not_found")
 
+    def test_never_exposes_the_mongodb_id(self):
+        document = self.add(events=[started()])
+        body = self.get(f"/sessions/{document['session_id']}")
+        self.assertNotIn("_id", body)
+        self.assertNotIn(str(document["_id"]), str(body))
+
+    def test_session_id_in_upper_case(self):
+        document = self.add(events=[started()])
+        body = self.get(f"/sessions/{document['session_id'].upper()}")
+        self.assertEqual(body["id"], document["session_id"])
+
+    def test_mongodb_id_is_not_accepted(self):
+        document = self.add(events=[started()])
+        response = self.client.get(BASE + f"/sessions/{document['_id']}")
+        self.assertEqual(response.status_code, 404)
+
     def test_unknown_or_invalid_id(self):
-        for session_pk in (str(ObjectId()), "no-es-un-id"):
+        for session_pk in (str(ObjectId()), str(uuid.uuid4()), "no-es-un-id"):
             with self.subTest(session_pk):
                 response = self.client.get(BASE + f"/sessions/{session_pk}")
                 self.assertEqual(response.status_code, 404)
